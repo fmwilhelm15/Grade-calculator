@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FISH 4150/5350 Limnology Grade Calculator</title>
+<style>
+  :root{
+    --gold:#F1B300;      /* Vandal / Pride Gold */
+    --gold-dark:#C99400;
+    --gold-pale:#FFF4D1;
+    --black:#000000;
+    --ink:#191919;
+    --grey:#E6E6E6;
+    --grey-text:#8A8A8A;
+    --line:#CFCFCF;
+    --alert:#B3261E;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:#fff;line-height:1.4}
+  .wrap{max-width:1000px;margin:0 auto;padding:0 16px 40px}
+
+  header{background:var(--black);color:#fff;padding:22px 24px;border-bottom:6px solid var(--gold);margin:0 -16px 24px}
+  header h1{margin:0;font-size:1.6rem;letter-spacing:.3px}
+  header h1 span{color:var(--gold)}
+  header p{margin:6px 0 0;color:#ccc;font-size:.95rem}
+
+  /* Step 1 */
+  .step{border:2px solid var(--black);border-radius:10px;padding:18px 20px;margin-bottom:22px}
+  .step h2{margin:0 0 4px;font-size:1.15rem}
+  .step h2 .num{display:inline-block;background:var(--gold);color:var(--black);border-radius:50%;width:28px;height:28px;text-align:center;line-height:28px;margin-right:8px;font-size:.95rem}
+  .step .hint{margin:0 0 14px;color:#555;font-size:.92rem}
+  .types{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .types label{display:block;cursor:pointer}
+  .types input{position:absolute;opacity:0;pointer-events:none}
+  .types .card{border:2px solid var(--line);border-radius:8px;padding:12px;text-align:center;font-weight:600;transition:.15s;height:100%}
+  .types .card small{display:block;font-weight:400;color:#666;margin-top:2px}
+  .types label:hover .card{border-color:var(--gold)}
+  .types input:focus-visible + .card{outline:3px solid var(--gold-dark);outline-offset:2px}
+  .types input:checked + .card{background:var(--black);color:var(--gold);border-color:var(--black)}
+  .types input:checked + .card small{color:#ddd}
+
+  /* Table */
+  .table-scroll{overflow-x:auto;border:2px solid var(--black);border-radius:10px}
+  table{width:100%;border-collapse:collapse;min-width:720px}
+  thead th{background:var(--black);color:#fff;font-size:.85rem;padding:10px 8px;text-align:center;vertical-align:bottom;transition:.15s}
+  thead th:first-child{text-align:left;padding-left:14px}
+  thead th.active{background:var(--gold);color:var(--black)}
+  tbody td{border-top:1px solid var(--line);padding:6px 8px;text-align:center}
+  tbody td:first-child{text-align:left;padding-left:14px;font-weight:600;font-size:.92rem}
+  tbody tr:nth-child(even) td:first-child{background:#FAFAFA}
+
+  .cell{border-radius:6px;padding:6px;background:var(--grey);color:var(--grey-text);transition:.15s}
+  .cell .meta{font-size:.72rem;margin-bottom:4px;white-space:nowrap}
+  .cell .entry{display:flex;align-items:center;justify-content:center;gap:4px;font-size:.85rem}
+  .cell input{width:64px;padding:5px 6px;border:1px solid var(--line);border-radius:4px;font-size:.95rem;text-align:right;background:#F2F2F2;color:var(--grey-text)}
+  .cell input:disabled{cursor:not-allowed}
+  .cell.open{background:var(--gold-pale);color:var(--ink);box-shadow:inset 0 0 0 2px var(--gold)}
+  .cell.open input{background:#fff;color:var(--ink);border-color:#999}
+  .cell.open input:focus{outline:2px solid var(--black);border-color:var(--black)}
+  .cell.bad{box-shadow:inset 0 0 0 2px var(--alert);background:#FDECEA}
+  .cell.bad input{border-color:var(--alert)}
+  .cell.na{background:repeating-linear-gradient(45deg,#D6D6D6 0 6px,#E4E4E4 6px 12px);color:#777;font-size:.78rem;font-weight:600;padding:16px 6px}
+
+  /* Calculate */
+  .calc-area{margin-top:24px;text-align:center}
+  #calcBtn{width:100%;max-width:520px;font-size:1.35rem;font-weight:700;padding:18px;border-radius:12px;border:3px solid var(--black);background:var(--gold);color:var(--black);cursor:pointer;transition:.2s;letter-spacing:.4px}
+  #calcBtn:hover:not(:disabled){background:var(--gold-dark)}
+  #calcBtn:disabled{background:var(--grey);color:var(--grey-text);border-color:var(--line);cursor:not-allowed}
+  #calcBtn.stale,#calcBtn.stale:hover{background:var(--black);color:var(--gold);animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(241,179,0,.7)}50%{box-shadow:0 0 0 10px rgba(241,179,0,0)}}
+  .msg{min-height:1.4em;margin-top:10px;font-size:.92rem;color:var(--alert);font-weight:600}
+
+  /* Results */
+  .results{display:none;margin-top:18px;border:2px solid var(--black);border-radius:10px;overflow:hidden}
+  .results.show{display:block}
+  .results.dim{opacity:.45}
+  .results .bar{background:var(--black);color:var(--gold);padding:10px 16px;font-weight:700;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+  .results .bar span{color:#ccc;font-weight:400;font-size:.88rem}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr)}
+  .tile{padding:18px 12px;text-align:center;border-right:1px solid var(--line)}
+  .tile:last-child{border-right:none}
+  .tile .label{font-size:.8rem;text-transform:uppercase;letter-spacing:.8px;color:#555}
+  .tile .value{font-size:2.3rem;font-weight:800;margin-top:4px}
+  .tile .sub{font-size:.82rem;color:#555;margin-top:2px}
+  .tile.letter .value{display:inline-block;background:var(--gold);color:var(--black);border-radius:10px;padding:0 22px;min-width:84px}
+  .note{background:#FAFAFA;border-top:1px solid var(--line);padding:10px 16px;font-size:.84rem;color:#444;text-align:left}
+
+  @media (max-width:640px){
+    .types{grid-template-columns:1fr 1fr}
+    .tiles{grid-template-columns:1fr}
+    .tile{border-right:none;border-bottom:1px solid var(--line)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>FISH 4150/5350 Limnology <span>Grade Calculator</span></h1>
+    <p>Estimate your current grade from the scores you have received so far.</p>
+  </header>
+
+  <section class="step">
+    <h2><span class="num">1</span>What type of student are you?</h2>
+    <p class="hint">Choose one. Only the column for your student type will open for entry.</p>
+    <div class="types" id="types"></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span>Enter your scores</h2>
+    <p class="hint">Type the points you earned in each assignment. Leave an assignment blank if it hasn't been graded yet; blanks are left out of the calculation. Each cell shows the assignment's weight and its points possible.</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr id="headRow"><th>Lab / Activity</th></tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+
+    <div class="calc-area">
+      <button id="calcBtn" type="button" disabled>Choose your student type first</button>
+      <div class="msg" id="msg" role="alert"></div>
+    </div>
+
+    <div class="results" id="results" aria-live="polite">
+      <div class="bar">Your current grade <span id="resType"></span></div>
+      <div class="tiles">
+        <div class="tile"><div class="label">Percentage</div><div class="value" id="rPct">–</div><div class="sub">of the work graded so far</div></div>
+        <div class="tile"><div class="label">Weighted Total</div><div class="value" id="rTot">–</div><div class="sub" id="rTotSub"></div></div>
+        <div class="tile letter"><div class="label">Letter Grade</div><div class="value" id="rLet">–</div><div class="sub">A 90–100 · B 80–89 · C 70–79 · D 60–69 · F &lt;60<br>Rounded to the nearest whole percent (89.5% = A)</div></div>
+      </div>
+      <div class="note" id="rNote"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ---------- Course data (from Grade_calculator.xlsx) ----------
+   For each assignment: [name, weights per type, points possible per type].
+   null = assignment not available for that student type.
+   Type order: In-person UG, In-person Grad, Online UG, Online Grad          */
+const TYPES = [
+  {id:"ipug", name:"In-Person",  sub:"Undergraduate"},
+  {id:"ipgr", name:"In-Person",  sub:"Graduate"},
+  {id:"onug", name:"Online",     sub:"Undergraduate"},
+  {id:"ongr", name:"Online",     sub:"Graduate"}
+];
+const ASSIGNMENTS = [
+  ["Profile plotting assignment",                   [5,5,5,5],             [5,5,5,5]],
+  ["Spring Valley reservoir profiles",              [7,7,7,7],             [18,18,18,18]],
+  ["Spring Valley Write-up",                        [10,10,10,10],         [37,37,37,37]],
+  ["S-L Objectives/Methods",                        [5,5,null,null],       [12,12,null,null]],
+  ["TSI lake/data selection",                       [null,null,5,5],       [null,null,15,15]],
+  ["S-L Data",                                      [5,5,null,null],       [6,6,null,null]],
+  ["TSI Data progress work-up",                     [null,null,10,7.5],    [null,null,10,10]],
+  ["S-L Final Presentations",                       [10,5,null,null],      [20,20,null,null]],
+  ["Final reports – S-L (in person), TSI (online)", [20,15,20,15],         [42,42,42,42]],
+  ["Palouse River Lab (Stream data)",               [5,5,5,5],             [10,10,10,10]],
+  ["Zooplankton analysis",                          [null,null,5,2.5],     [null,null,10,10]],
+  ["Test 1",                                        [10,10,10,10],         [82,82,82,82]],
+  ["Test 2",                                        [10,10,10,10],         [77,77,77,77]],
+  ["Test 3",                                        [10,10,10,10],         [89,89,89,89]],
+  ["Participation",                                 [3,3,3,3],             [3,3,3,3]],
+  ["Discussions (graduate students)",               [null,10,null,10],     [null,10,null,10]]
+];
+
+/* ---------- Build the page ---------- */
+let active = -1;      // selected student type column
+let stale = false;    // inputs changed since last calculation
+let calculated = false;
+
+const typesEl = document.getElementById("types");
+const headRow = document.getElementById("headRow");
+const bodyEl  = document.getElementById("body");
+const btn     = document.getElementById("calcBtn");
+const msg     = document.getElementById("msg");
+const results = document.getElementById("results");
+
+TYPES.forEach((t,c)=>{
+  typesEl.insertAdjacentHTML("beforeend",
+    `<label><input type="radio" name="stype" value="${c}"><div class="card">${t.name}<small>${t.sub}</small></div></label>`);
+  headRow.insertAdjacentHTML("beforeend", `<th data-col="${c}">${t.name}<br>${t.sub}</th>`);
+});
+
+const fmt = n => (Math.round(n*100)/100).toString();
+
+ASSIGNMENTS.forEach(([name,w,pts],r)=>{
+  let row = `<tr><td>${name}</td>`;
+  for(let c=0;c<4;c++){
+    if(w[c]===null){
+      row += `<td><div class="cell na" title="Not part of this course for this student type">N/A</div></td>`;
+    }else{
+      row += `<td><div class="cell" data-col="${c}">
+        <div class="meta">${fmt(w[c])}% of grade</div>
+        <div class="entry"><input type="number" inputmode="decimal" min="0" max="${pts[c]}" step="any"
+          data-row="${r}" data-col="${c}" disabled aria-label="${name}, points earned out of ${pts[c]}">
+          <span>/ ${fmt(pts[c])}</span></div></div></td>`;
+    }
+  }
+  bodyEl.insertAdjacentHTML("beforeend", row + "</tr>");
+});
+
+const allInputs = [...bodyEl.querySelectorAll("input")];
+
+/* ---------- Student type selection ---------- */
+typesEl.addEventListener("change", e=>{
+  active = Number(e.target.value);
+  allInputs.forEach(inp=>{
+    const on = Number(inp.dataset.col) === active;
+    inp.disabled = !on;
+    if(!on) inp.value = "";        // clear scores from any other column
+    inp.closest(".cell").classList.toggle("open", on);
+    inp.closest(".cell").classList.remove("bad");
+  });
+  headRow.querySelectorAll("th[data-col]").forEach(th=>
+    th.classList.toggle("active", Number(th.dataset.col) === active));
+  msg.textContent = "";
+  btn.disabled = false;
+  calculated = false;
+  results.classList.remove("show","dim");
+  setStale(false);
+  btn.textContent = "Calculate My Grade";
+});
+
+/* ---------- Change tracking ---------- */
+function setStale(on){
+  stale = on;
+  btn.classList.toggle("stale", on && calculated);
+  if(calculated) btn.textContent = on ? "Scores changed — Recalculate" : "Calculate My Grade";
+  results.classList.toggle("dim", on && calculated);
+}
+bodyEl.addEventListener("input", e=>{
+  if(e.target.tagName !== "INPUT") return;
+  checkLive(e.target);
+  setStale(true);
+});
+
+/* Live warning: flag scores below 0 or above the points possible as they are typed */
+function checkLive(inp){
+  const cell = inp.closest(".cell");
+  const [name,,pts] = ASSIGNMENTS[inp.dataset.row];
+  const max = pts[active], raw = inp.value.trim(), v = Number(raw);
+  const bad = inp.validity.badInput || (raw !== "" && (isNaN(v) || v < 0 || v > max));
+  cell.classList.toggle("bad", bad);
+  if(bad){
+    msg.textContent = v > max
+      ? `⚠ ${name}: you entered ${raw}, but only ${fmt(max)} points are possible. Please enter a score from 0 to ${fmt(max)}.`
+      : `⚠ ${name}: please enter a score from 0 to ${fmt(max)}.`;
+  } else {
+    const anyBad = allInputs.some(i=>i.closest(".cell").classList.contains("bad"));
+    if(!anyBad) msg.textContent = "";
+  }
+}
+
+/* ---------- Calculation ---------- */
+/* Letter grade uses the percentage shown on screen (1 decimal), rounded to the
+   nearest whole percent, so 89.5% -> 90 -> A, 79.5% -> 80 -> B, etc. */
+function letter(p){ const r = Math.round(Number(p.toFixed(1)));
+  return r>=90?"A":r>=80?"B":r>=70?"C":r>=60?"D":"F"; }
+
+btn.addEventListener("click", ()=>{
+  if(active<0) return;
+  let earned = 0, attempted = 0, count = 0;
+  const problems = [];
+
+  allInputs.filter(i=>Number(i.dataset.col)===active).forEach(inp=>{
+    const raw = inp.value.trim();
+    const cell = inp.closest(".cell");
+    cell.classList.remove("bad");
+    if(raw === "" ) {
+      if(inp.validity.badInput){ cell.classList.add("bad"); problems.push(ASSIGNMENTS[inp.dataset.row][0]+" (not a number)"); }
+      return;                                   // blank → excluded
+    }
+    const [name,w,pts] = ASSIGNMENTS[inp.dataset.row];
+    const score = Number(raw), max = pts[active], weight = w[active];
+    if(isNaN(score) || score < 0 || score > max){
+      cell.classList.add("bad");
+      problems.push(`${name} (must be 0–${fmt(max)})`);
+      return;
+    }
+    earned    += (score / max) * weight;
+    attempted += weight;
+    count++;
+  });
+
+  if(problems.length){
+    msg.textContent = "⚠ Scores can't be higher than the points possible. Please fix: " + problems.join("; ");
+    return;
+  }
+  if(count === 0){
+    msg.textContent = "Enter at least one score to calculate a grade.";
+    results.classList.remove("show");
+    return;
+  }
+
+  const pct = earned / attempted * 100;
+  const colTotal = ASSIGNMENTS.reduce((s,a)=>s+(a[1][active]||0),0);
+  document.getElementById("rPct").textContent = pct.toFixed(1) + "%";
+  document.getElementById("rTot").textContent = fmt(earned.toFixed(2));
+  document.getElementById("rTotSub").textContent = `out of ${fmt(attempted)} possible so far`;
+  document.getElementById("rLet").textContent = letter(pct);
+  document.getElementById("resType").textContent = `${TYPES[active].name} ${TYPES[active].sub}`;
+  document.getElementById("rNote").textContent =
+    `Based on ${count} graded item${count===1?"":"s"} worth ${fmt(attempted)}% of the course. ` +
+    (attempted < colTotal
+      ? `The remaining ${fmt(colTotal-attempted)}% hasn't been entered yet, so your final grade can still change.`
+      : `All assignments are entered: this is your full course grade.`) +
+    ` This calculator is an estimate; your official grade is the one in Canvas.`;
+
+  msg.textContent = "";
+  calculated = true;
+  results.classList.add("show");
+  setStale(false);
+});
+</script>
+</body>
+</html>
