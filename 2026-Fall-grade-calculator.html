@@ -60,6 +60,7 @@
   .cell.open input:focus{outline:2px solid var(--black);border-color:var(--black)}
   .cell.bad{box-shadow:inset 0 0 0 2px var(--alert);background:#FDECEA}
   .cell.bad input{border-color:var(--alert)}
+  .cell .over-ok{font-size:.68rem;font-style:italic;margin-top:3px}
   .cell.na{background:repeating-linear-gradient(45deg,#D6D6D6 0 6px,#E4E4E4 6px 12px);color:#777;font-size:.78rem;font-weight:600;padding:16px 6px}
 
   /* Calculate */
@@ -163,6 +164,15 @@ const ASSIGNMENTS = [
   ["Discussions (graduate students)",               [null,10,null,10],     [null,10,null,10]]
 ];
 
+/* Assignments where in-person students may score ABOVE the points possible
+   (peer-evaluation multiplier > 1). Key = assignment row, value = columns allowed.
+   Columns: 0 In-person UG, 1 In-person Grad, 2 Online UG, 3 Online Grad */
+const ABOVE_MAX_OK = {
+  3: [0,1],   // S-L Objectives/Methods
+  5: [0,1]    // S-L Data
+};
+const aboveOk = (row,col) => (ABOVE_MAX_OK[row] || []).includes(Number(col));
+
 /* ---------- Build the page ---------- */
 let active = -1;      // selected student type column
 let stale = false;    // inputs changed since last calculation
@@ -191,9 +201,9 @@ ASSIGNMENTS.forEach(([name,w,pts],r)=>{
     }else{
       row += `<td><div class="cell" data-col="${c}">
         <div class="meta">${fmt(w[c])}% of grade</div>
-        <div class="entry"><input type="number" inputmode="decimal" min="0" max="${pts[c]}" step="any"
+        <div class="entry"><input type="number" inputmode="decimal" min="0" ${aboveOk(r,c) ? "" : `max="${pts[c]}"`} step="any"
           data-row="${r}" data-col="${c}" disabled aria-label="${name}, points earned out of ${pts[c]}">
-          <span>/ ${fmt(pts[c])}</span></div></div></td>`;
+          <span>/ ${fmt(pts[c])}</span></div>${aboveOk(r,c) ? '<div class="over-ok">above max allowed</div>' : ""}</div></td>`;
     }
   }
   bodyEl.insertAdjacentHTML("beforeend", row + "</tr>");
@@ -239,10 +249,11 @@ function checkLive(inp){
   const cell = inp.closest(".cell");
   const [name,,pts] = ASSIGNMENTS[inp.dataset.row];
   const max = pts[active], raw = inp.value.trim(), v = Number(raw);
-  const bad = inp.validity.badInput || (raw !== "" && (isNaN(v) || v < 0 || v > max));
+  const over = v > max && !aboveOk(inp.dataset.row, inp.dataset.col);
+  const bad = inp.validity.badInput || (raw !== "" && (isNaN(v) || v < 0 || over));
   cell.classList.toggle("bad", bad);
   if(bad){
-    msg.textContent = v > max
+    msg.textContent = over
       ? `⚠ ${name}: you entered ${raw}, but only ${fmt(max)} points are possible. Please enter a score from 0 to ${fmt(max)}.`
       : `⚠ ${name}: please enter a score from 0 to ${fmt(max)}.`;
   } else {
@@ -272,9 +283,10 @@ btn.addEventListener("click", ()=>{
     }
     const [name,w,pts] = ASSIGNMENTS[inp.dataset.row];
     const score = Number(raw), max = pts[active], weight = w[active];
-    if(isNaN(score) || score < 0 || score > max){
+    const overOk = aboveOk(inp.dataset.row, active);
+    if(isNaN(score) || score < 0 || (score > max && !overOk)){
       cell.classList.add("bad");
-      problems.push(`${name} (must be 0–${fmt(max)})`);
+      problems.push(overOk ? `${name} (can't be negative)` : `${name} (must be 0–${fmt(max)})`);
       return;
     }
     earned    += (score / max) * weight;
@@ -283,7 +295,7 @@ btn.addEventListener("click", ()=>{
   });
 
   if(problems.length){
-    msg.textContent = "⚠ Scores can't be higher than the points possible. Please fix: " + problems.join("; ");
+    msg.textContent = "⚠ Please fix: " + problems.join("; ");
     return;
   }
   if(count === 0){
